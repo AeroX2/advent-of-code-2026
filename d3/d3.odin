@@ -32,7 +32,21 @@ main :: proc() {
 Row :: [dynamic]rune
 Grid :: [dynamic]Row
 
-count_squares :: proc(grid: Grid, p2: bool = false) -> int {
+print_grid :: proc(grid: Grid, p: ..[2]int) {
+	for y := 0; y < len(grid); y += 1 {
+		for x := 0; x < len(grid); x += 1 {
+			if slice.contains(p, {x, y}) {
+				fmt.print('#')
+			} else {
+				fmt.print('.')
+			}
+		}
+		fmt.println()
+	}
+	fmt.println()
+}
+
+count_squares :: proc(grid: Grid) -> int {
 	normal := proc(grid: Grid, x, y: int, squares: ^int) {
 		for i := 1; i < len(grid); i += 1 {
 			if x + i >= len(grid) || y + i >= len(grid) {continue}
@@ -43,62 +57,53 @@ count_squares :: proc(grid: Grid, p2: bool = false) -> int {
 		}
 	}
 
-	stupid := proc(grid: Grid, x, y: int, squares: ^int) {
-		for i := 1; i < len(grid); i += 1 {
-			outer: for s := 0; s < len(grid); s += 1 {
-				xes := [4]int{x, x + i - s, x + i - s, x - s}
-				yes := [4]int{y, y + s, y + i + s, y + i + s}
+	squares := 0
+	for l, y in grid {
+		for c, x in l {
+			normal(grid, x, y, &squares)
+		}
+	}
+	return squares
+}
 
-				for v in xes {
-					if v < 0 || v >= len(grid) {
-						continue outer
-					}
-				}
+count_rotated_squares :: proc(grid: Grid) -> int {
+	all_hashes := make([dynamic][2]int)
+	all_hashes_map := make(map[[2]int]bool)
 
-				for v in yes {
-					if v < 0 || v >= len(grid) {
-						continue outer
-					}
-				}
-
-				ax, bx, cx, dx := xes[0], xes[1], xes[2], xes[3]
-				ay, by, cy, dy := yes[0], yes[1], yes[2], yes[3]
-				if grid[ay][ax] == '#' &&
-				   grid[by][bx] == '#' &&
-				   grid[cy][cx] == '#' &&
-				   grid[dy][dx] == '#' {
-
-					for i := 0; i < len(grid); i += 1 {
-						for ii := 0; ii < len(grid); ii += 1 {
-							if ax == i && ay == ii ||
-							   bx == i && by == ii ||
-							   cx == i && cy == ii ||
-							   dx == i && dy == ii {
-								fmt.print("#")
-							} else {
-								fmt.print(".")
-							}
-						}
-						fmt.println()
-					}
-					fmt.println()
-
-					squares^ += 1
-				}
+	for l, y in grid {
+		for c, x in l {
+			if grid[y][x] == '#' {
+				append(&all_hashes, {x, y})
+				all_hashes_map[{x, y}] = true
 			}
 		}
 	}
 
 	squares := 0
-	for l, y in grid {
-		for c, x in l {
-			if p2 {
-				stupid(grid, x, y, &squares)
-			} else {
-				normal(grid, x, y, &squares)
+	for hash, i in all_hashes {
+		for other_hash in all_hashes[i + 1:] {
+			x0, y0 := hash[0], hash[1]
+			x1, y1 := other_hash[0], other_hash[1]
+
+			dx, dy := x1 - x0, y1 - y0
+			if (dx <= 0 || dy < 0) {continue}
+
+			x2, y2 := x1 - dy, y1 + dx
+			dx, dy = x2 - x1, y2 - y1
+
+			x3, y3 := x2 - dy, y2 + dx
+
+			// print_grid(grid, {x0, y0}, {x1, y1}, {x2, y2}, {x3, y3})
+
+			if ({x2, y2} in all_hashes_map && {x3, y3} in all_hashes_map) {
+				squares += 1
 			}
 		}
 	}
+
+	// fmt.println(all_hashes)
+	// fmt.println(all_hashes_map)
+
 	return squares
 }
 
@@ -127,5 +132,5 @@ p2 :: proc(filepath: string) {
 		}
 	}
 
-	fmt.println(count_squares(grid, true))
+	fmt.println(count_rotated_squares(grid))
 }
