@@ -8,6 +8,8 @@ import "core:slice"
 import "core:strconv"
 import "core:strings"
 import "core:unicode/utf8"
+import "core:container/queue"
+import "core:text/regex"
 
 Options :: struct {
 	input_file: string `args:"pos=0,required" usage:"Input file."`,
@@ -103,40 +105,61 @@ p1 :: proc(filepath: string) {
 }
 
 backtrack :: proc(line: string, ind: int, res: []rune) -> ([]rune, bool) {
-	fmt.println(ind, res)
-
-	if ind == len(line) {
-		panic("wat")
-	}
+	q: queue.Queue([]rune)
+	queue.init(&q)
 
 	for true {
-
-		if len(res) > 0 && check_match(line, utf8.runes_to_string(res)) {
-			return res, true
+		ind := 0
+		res := []rune{}
+		if (queue.len(q) > 0) {
+			res = queue.dequeue(&q)
+			ind = len(res)
+			fmt.println(ind)
+			if check_match(line, utf8.runes_to_string(res)) {
+				return res, true
+			}
 		}
-	}
 
-	c_res := slice.clone_to_dynamic(res)
-	c := utf8.rune_at(line, ind)
-	if c != '?' {
-		append(&c_res, c)
-		fmt.println(c_res)
-		return backtrack(line, ind + 1, c_res[:])
-	}
-
-	for c in "rgbyvo" {
-		append(&c_res, c)
-		res, b := backtrack(line, ind + 1, c_res[:])
-		if b {return res, true}
+		c := utf8.rune_at(line, ind)
+		c_res := slice.clone_to_dynamic(res)
+		if c != '?' {
+			append(&c_res, c)
+			queue.enqueue(&q, c_res[:])
+		} else {
+			for c in "rgbyvo" {
+				c_res := slice.clone_to_dynamic(res)
+				append(&c_res, c)
+				queue.enqueue(&q, c_res[:])
+			}
+		}
 	}
 
 	return []rune{}, false
 }
 
-minimum_cost_p2 :: proc(line: string) -> int {
-	res, _ := backtrack(line, 0, []rune{})
-	fmt.println(res)
-	return len(res)
+minimum_cost_p2 :: proc(_line: string) -> int {
+	line := strings.trim_left(_line, "?")
+	for i := 0; i < len(line); i += 1 {
+		pat := line[:i+1]
+		pat = strings.repeat(pat, (len(line) / len(pat))+1)
+		pat = pat[:len(line)]
+
+		valid := true
+		for c, ii in pat {
+			c2 := utf8.rune_at(line, ii)
+			if c == '?' || c2 == '?' { continue }
+
+			if c != c2 { 
+				valid = false
+				break
+			} 
+		}
+		if (valid) {
+			return i+1
+		}
+	}
+
+	return -1
 }
 
 p2 :: proc(filepath: string) {
