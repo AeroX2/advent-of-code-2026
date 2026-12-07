@@ -131,9 +131,7 @@ p1 :: proc(filepath: string) {
 	fmt.println(m)
 }
 
-Coord :: struct {
-	x, y: int,
-}
+Coord :: [2]int
 
 p2 :: proc(filepath: string) {
 	lights := parse_file(filepath)
@@ -208,46 +206,18 @@ p2 :: proc(filepath: string) {
 
 	fmt.println(rc1, rc2, rc3, rc2026)
 
-	a := c1.x - c2.x
-	b := c1.y - c2.y
+	real := c1 - c2
+	seen := rc1 - rc2
+	offset := rc2026 - rc1
 
-	c := rc1.x - rc2.x
-	d := rc1.y - rc2.y
-
-	fmt.println(a, b, c, d)
-
-	fmt.println(rc1)
-	if abs(a) == abs(c) && abs(b) == abs(d) {
-		// x is correct, sign might not be
-	} else {
-		// y is correct value, sign might not be
-		t := rc1.x
-		rc1.x = rc1.y
-		rc1.y = t
-
-		t = rc2.x
-		rc2.x = rc2.y
-		rc2.y = t
-
-		t = rc2026.x
-		rc2026.x = rc2026.y
-		rc2026.y = t
+	if abs(real.x) != abs(seen.x) || abs(real.y) != abs(seen.y) {
+		seen, offset = seen.yx, offset.yx
 	}
-	fmt.println(rc1)
+	if math.sign(real.x) != math.sign(seen.x) do offset.x *= -1
+	if math.sign(real.y) != math.sign(seen.y) do offset.y *= -1
 
-	c = rc1.x - rc2.x
-	d = rc1.y - rc2.y
-
-	if math.sign_int(a) != math.sign(c) {
-		rc1.x *= -1
-		rc2026.x *= -1
-	}
-	if math.sign_int(b) != math.sign(d) {
-		rc1.y *= -1
-		rc2026.y *= -1
-	}
-
-	fmt.println((rc2026.x - rc1.x) + c1.x, (rc2026.y - rc1.y) + c1.y)
+	answer := c1 + offset
+	fmt.println(answer.x, answer.y)
 
 	/*for y in 0 ..< len(grid) {
 		for x in 0 ..< len(grid[0]) {
