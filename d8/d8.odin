@@ -3,8 +3,8 @@ package main
 import "../shared"
 import "core:flags"
 import "core:fmt"
+import "core:math"
 import "core:os"
-import "core:slice"
 import "core:strconv"
 import "core:strings"
 
@@ -28,13 +28,8 @@ main :: proc() {
 	}
 }
 
-p1 :: proc(filepath: string) {
-	f := shared.read_file(filepath)
-	lines := strings.split_lines(f)
-	seed := strings.split(lines[0], ": ")[1]
-	start, _ := strconv.parse_int(strings.split(lines[1], ": ")[1])
-	length, _ := strconv.parse_int(strings.split(lines[2], ": ")[1])
-	fmt.println(seed, start, length)
+solve :: proc(seed: string, start: int, length: int) -> string {
+	// fmt.println(seed, start, length)
 
 	full_string := seed
 	debug_string := seed
@@ -44,28 +39,54 @@ p1 :: proc(filepath: string) {
 		debug_string = strings.concatenate({debug_string, " ", s})
 	}
 
-	for c in debug_string {
-		if c != ' ' do fmt.print(int(c - 'a'))
-		else do fmt.print(" ")
-	}
-	fmt.println()
-	fmt.println(debug_string)
+	/*fmt.println(debug_string)
+	c := 0
+	for s, i in strings.split(debug_string, " ") {
+		c += len(s)
+		fmt.println(i - 1, s, c)
+	}*/
 
-	fmt.println(full_string[start - 1:start - 1 + length])
+	return full_string[start:start + length]
 }
 
-p2 :: proc(filepath: string) {
+p1 :: proc(filepath: string) {
 	f := shared.read_file(filepath)
 	lines := strings.split_lines(f)
 	seed := strings.split(lines[0], ": ")[1]
 	start, _ := strconv.parse_int(strings.split(lines[1], ": ")[1])
 	length, _ := strconv.parse_int(strings.split(lines[2], ": ")[1])
 
-	// Alright we all knew this was coming
-	// length += 100000000000000
+	fmt.println(solve(seed, start - 1, length))
+}
 
-	// Lets say I want the characters at index 82
-	start = 82
-	length = 1
-	// answer :=
+p2 :: proc(filepath: string) {
+	f := shared.read_file(filepath)
+	lines := strings.split_lines(f)
+	seed := strings.split(lines[0], ": ")[1]
+	start_, _ := strconv.parse_int(strings.split(lines[1], ": ")[1])
+	length, _ := strconv.parse_int(strings.split(lines[2], ": ")[1])
+
+
+	for i in 0 ..< length {
+		// Alright we all knew this was coming
+		start := i128(start_ + 100000000000000 + i - 1)
+
+		for start > 10 {
+			a := (start - i128(len(seed)))
+			sum := a * 2
+			n := (-1. + shared.isqrt(1 + 4 * sum)) / 2
+
+			g := n
+			g_ind := a - (g * (g + 1)) / 2
+			g_ind = g - g_ind
+
+			// fmt.println("Value", start, "is part of group", g, "at index", g_ind)
+			start = g + g_ind
+		}
+
+		// fmt.println("Solving for smaller", start)
+		answer := solve(seed, int(start), 1)
+		fmt.print(answer)
+	}
+	fmt.println()
 }

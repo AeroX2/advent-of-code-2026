@@ -1,6 +1,7 @@
 package helper
 
 import "core:fmt"
+import "core:math"
 import "core:os"
 import "core:strconv"
 import "core:strings"
@@ -24,6 +25,19 @@ to_str :: proc(n: int) -> string {
 	strings.write_int(&b, n)
 	ns := strings.to_string(b)
 	return ns
+}
+
+// Copied and pasted
+isqrt :: proc(n: i128) -> i128 {
+	if n < 2 do return n
+
+	// f64 gives a close first guess, Newton steps make it exact.
+	r := i128(math.sqrt(f64(n)))
+	for _ in 0 ..< 3 do r = (r + n / r) / 2
+
+	for r > n / r do r -= 1
+	for (r + 1) <= n / (r + 1) do r += 1
+	return r
 }
 
 // Copied and pasted
