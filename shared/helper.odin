@@ -1,8 +1,10 @@
 package helper
 
+import pq "core:container/priority_queue"
 import "core:fmt"
 import "core:math"
 import "core:os"
+import "core:slice"
 import "core:strconv"
 import "core:strings"
 
@@ -195,4 +197,101 @@ linear_solve_partial :: proc(
 	}
 
 	return values, determined, true
+}
+
+Cell :: struct {
+	c:    rune,
+	x, y: int,
+}
+Grid :: [dynamic][dynamic]Cell
+
+find_all_grid :: proc(grid: Grid, e: rune) -> []Cell {
+	cells: [dynamic]Cell
+	for r, y in grid {
+		for c, x in r {
+			if c.c == e do append(&cells, c)
+		}
+	}
+	return cells[:]
+}
+
+print_grid :: proc(grid: Grid) {
+	for r, y in grid {
+		for c, x in r {
+			fmt.print(c.c)
+		}
+		fmt.println()
+	}
+	fmt.println()
+}
+
+dist_cell :: proc(a, b: Cell) -> int {
+	return abs(a.x - b.x) + abs(a.y - b.y)
+}
+
+@(private)
+Open_Node :: struct {
+	cell:    Cell,
+	f_score: int,
+}
+
+// Copied and pasted with modifications
+path_find_grid :: proc(grid: Grid, start: Cell, end: Cell, wall_c: []rune = {'#'}) -> []Cell {
+	STEPS :: [4][2]int{{0, -1}, {0, 1}, {-1, 0}, {1, 0}}
+
+	q: pq.Priority_Queue(Open_Node)
+	pq.init(
+		&q,
+		proc(a, b: Open_Node) -> bool {return a.f_score < b.f_score},
+		pq.default_swap_proc(Open_Node),
+	)
+	defer pq.destroy(&q)
+
+	came_from: map[Cell]Cell
+	defer delete(came_from)
+
+	g_score: map[Cell]int
+	defer delete(g_score)
+
+	g_score[start] = 0
+	pq.push(&q, Open_Node{start, dist_cell(start, end)})
+
+	reconstruct_path := proc(came_from: map[Cell]Cell, start: Cell, end: Cell) -> []Cell {
+		path: [dynamic]Cell
+		for n := end; n != start; n = came_from[n] {
+			append(&path, n)
+		}
+		append(&path, start)
+
+		slice.reverse(path[:])
+
+		return path[:]
+	}
+
+	for pq.len(q) > 0 {
+		node := pq.pop(&q)
+		c := node.cell
+		if c.x == end.x && c.y == end.y do return reconstruct_path(came_from, start, c)
+
+		// A cheaper route to this cell was queued after this entry.
+		if node.f_score > g_score[c] + dist_cell(c, end) do continue
+
+		for step in STEPS {
+			x, y := c.x + step.x, c.y + step.y
+			if y < 0 || y >= len(grid) || x < 0 || x >= len(grid[y]) do continue
+
+			nc := grid[y][x]
+			if slice.contains(wall_c, nc.c) do continue
+
+			new_score := g_score[c] + 1
+			old_score, seen := g_score[nc]
+			if seen && new_score >= old_score do continue
+
+			came_from[nc] = c
+			g_score[nc] = new_score
+			pq.push(&q, Open_Node{nc, new_score + dist_cell(nc, end)})
+		}
+	}
+
+	return nil
 }
