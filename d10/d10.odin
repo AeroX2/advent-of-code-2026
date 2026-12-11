@@ -1,6 +1,7 @@
 package main
 
 import "../shared"
+import pq "core:container/priority_queue"
 import "core:flags"
 import "core:fmt"
 import "core:os"
@@ -74,5 +75,140 @@ p1 :: proc(filepath: string) {
 	fmt.println(t_i)
 }
 
+Open_Node_Custom :: struct {
+	cells:   []Cell,
+	f_score: int,
+}
+
+dist_cells :: proc(a, b: []Cell) -> int {
+	s := 0
+	for c, i in a {
+		s = max(s, shared.dist_cell(c, b[i]))
+	}
+	return s
+}
+
+compare_cells :: proc(a, b: []Cell) -> bool {
+	for c, i in a {
+		if c.x != b[i].x || c.y != b[i].y do return false
+	}
+	return true
+}
+
+path_find_grid_custom :: proc(
+	grid: Grid,
+	starts: []Cell,
+	ends: []Cell,
+	wall_c: []rune = {'#'},
+) -> [][]Cell {
+	STEPS :: [4][2]int{{0, -1}, {0, 1}, {-1, 0}, {1, 0}}
+
+	q: pq.Priority_Queue(Open_Node_Custom)
+	pq.init(
+		&q,
+		proc(a, b: Open_Node_Custom) -> bool {return a.f_score < b.f_score},
+		pq.default_swap_proc(Open_Node_Custom),
+	)
+	defer pq.destroy(&q)
+
+	came_from: map[string][]Cell
+	defer delete(came_from)
+
+	g_score: map[string]int
+	defer delete(g_score)
+
+	g_score[fmt.aprint(starts)] = 0
+	pq.push(&q, Open_Node_Custom{starts, dist_cells(starts, ends)})
+
+	reconstruct_path := proc(
+		came_from: map[string][]Cell,
+		starts: []Cell,
+		ends: []Cell,
+	) -> [][]Cell {
+		path: [dynamic][]Cell
+
+		for n := ends; !compare_cells(n, starts); n = came_from[fmt.aprint(n)] {
+			append(&path, n)
+		}
+		append(&path, starts)
+
+		slice.reverse(path[:])
+		return path[:]
+	}
+
+	for pq.len(q) > 0 {
+		node := pq.pop(&q)
+		cells := node.cells
+
+		if compare_cells(cells, ends) do return reconstruct_path(came_from, starts, cells)
+
+		cells_key := fmt.aprint(cells)
+
+		// A cheaper route to this cell was queued after this entry.
+		if node.f_score > g_score[fmt.aprint(cells)] + dist_cells(cells, ends) do continue
+
+		for step in STEPS {
+			new_cells := slice.clone(cells)
+			nothing_moved := true
+			for c, i in cells {
+				x, y := c.x + step.x, c.y + step.y
+
+				if y < 0 || y >= len(grid) || x < 0 || x >= len(grid[y]) do continue
+				if grid[y][x].c != '#' {
+					new_cells[i].x = x
+					new_cells[i].y = y
+					nothing_moved = false
+				}
+			}
+			if nothing_moved do continue
+
+			new_cells_key := fmt.aprint(new_cells)
+
+			new_score := g_score[cells_key] + 1
+			old_score, seen := g_score[new_cells_key]
+			if seen && new_score >= old_score do continue
+
+			came_from[new_cells_key] = cells
+			g_score[new_cells_key] = new_score
+			pq.push(&q, Open_Node_Custom{new_cells, new_score + dist_cells(new_cells, ends)})
+		}
+	}
+
+	return nil
+}
+
 p2 :: proc(filepath: string) {
+	grids := parse(filepath)
+
+	t_i := 1
+	for grid in grids {
+		robots := shared.find_all_grid(grid, '@')
+		shelters := shared.find_all_grid(grid, 'S')
+
+		//fmt.println("Z", path_find_grid_custom(grid, robots, shelters))
+		p := path_find_grid_custom(grid, robots, shelters)
+		pc := p[0]
+		for pos in p[1:] {
+			for robot, i in pos {
+				dx := robot.x - pc[i].x
+				dy := robot.y - pc[i].y
+				if abs(dx) != 0 || dy != 0 {
+					if dx != 0 && dy != 0 {
+						// fmt.println(robot, pc[i])
+						continue
+					}
+					if (dx > 0) do fmt.print('R')
+					if (dx < 0) do fmt.print('L')
+					if (dy > 0) do fmt.print('D')
+					if (dy < 0) do fmt.print('U')
+					break
+				}
+			}
+			pc = pos
+		}
+		fmt.println(" ", len(p))
+
+		t_i *= len(p) - 1
+	}
+	fmt.println(t_i)
 }
