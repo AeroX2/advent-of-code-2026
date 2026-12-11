@@ -28,8 +28,8 @@ main :: proc() {
 	}
 }
 
-Directions :: enum {
-	UP = 0,
+Direction :: enum {
+	UP,
 	DOWN,
 	LEFT,
 	RIGHT,
@@ -38,7 +38,7 @@ Directions :: enum {
 Cell :: struct {
 	c:                rune,
 	x, y:             int,
-	valid_directions: bit_set[Directions],
+	valid_directions: bit_set[Direction],
 }
 
 Grid :: [dynamic][dynamic]Cell
@@ -58,8 +58,8 @@ parse :: proc(filepath: string) -> Grid {
 }
 
 print_grid :: proc(grid: Grid) {
-	for r, y in grid {
-		for c, x in r {
+	for r in grid {
+		for c in r {
 			fmt.print(c.c)
 		}
 		fmt.println()
@@ -91,7 +91,7 @@ microseconds :: proc(grid: Grid) -> int {
 	return sum
 }
 
-check :: proc(grid: Grid, x, y: int, d: Directions, count_dot: bool = false) -> bool {
+check :: proc(grid: Grid, x, y: int, d: Direction, count_dot: bool = false) -> bool {
 	if x < 0 || x >= len(grid[0]) do return false
 	if y < 0 || y >= len(grid) do return false
 
@@ -100,17 +100,17 @@ check :: proc(grid: Grid, x, y: int, d: Directions, count_dot: bool = false) -> 
 	return d in grid[y][x].valid_directions
 }
 
-OPP := [Directions]Directions {
+OPP := [Direction]Direction {
 	.UP    = .DOWN,
 	.DOWN  = .UP,
 	.LEFT  = .RIGHT,
 	.RIGHT = .LEFT,
 }
 
-follow_loop :: proc(grid: Grid, start: Cell, start_direction: Directions) -> (Cell, bool) {
+follow_loop :: proc(grid: Grid, start: Cell, start_direction: Direction) -> Cell {
 	current_cell := start
 	previous_direction := start_direction
-	for true {
+	for {
 		current_direction := current_cell.valid_directions
 		current_direction -= {OPP[previous_direction]}
 
@@ -131,50 +131,49 @@ follow_loop :: proc(grid: Grid, start: Cell, start_direction: Directions) -> (Ce
 				previous_direction = .RIGHT
 			}
 		} else {
-			return current_cell, false
+			return current_cell
 		}
 
-		if current_cell == start do return current_cell, true
+		if current_cell == start do return current_cell
 	}
-	return {}, false
 }
 
-check_same_loop :: proc(grid: Grid, px, py: int, x, y: int, d: Directions) -> bool {
+check_same_loop :: proc(grid: Grid, px, py: int, x, y: int, d: Direction) -> bool {
 	if x < 0 || x >= len(grid[0]) do return false
 	if y < 0 || y >= len(grid) do return false
 
-	c, _ := follow_loop(grid, grid[y][x], d)
+	c := follow_loop(grid, grid[y][x], d)
 	return c.x == px && c.y == py
 }
 
-check_blocked :: proc(grid: Grid, px, py: int, x, y: int, d: Directions) -> bool {
+check_blocked :: proc(grid: Grid, px, py: int, x, y: int, d: Direction, p2: bool) -> bool {
 	if x < 0 || x >= len(grid[0]) do return true
 	if y < 0 || y >= len(grid) do return true
 
 	if grid[y][x].c == '#' do return true
 
-	dl: bit_set[Directions]
-	if .UP != d && check_same_loop(grid, px, py, x, y - 1, .UP) do dl += {.UP}
-	if .DOWN != d && check_same_loop(grid, px, py, x, y + 1, .DOWN) do dl += {.DOWN}
-	if .LEFT != d && check_same_loop(grid, px, py, x - 1, y, .LEFT) do dl += {.LEFT}
-	if .RIGHT != d && check_same_loop(grid, px, py, x + 1, y, .RIGHT) do dl += {.RIGHT}
-	if card(dl) > 0 do return true
+	if p2 {
+		if .UP != d && check_same_loop(grid, px, py, x, y - 1, .UP) do return true
+		if .DOWN != d && check_same_loop(grid, px, py, x, y + 1, .DOWN) do return true
+		if .LEFT != d && check_same_loop(grid, px, py, x - 1, y, .LEFT) do return true
+		if .RIGHT != d && check_same_loop(grid, px, py, x + 1, y, .RIGHT) do return true
+	}
 
 	if grid[y][x].c == '.' do return false
 
 	return d in ~grid[y][x].valid_directions
 }
 
-solve :: proc(grid: Grid) {
+solve :: proc(grid: Grid, p2: bool = false) {
 	for r, y in grid {
 		for cell, x in r {
-			b: bit_set[Directions]
+			b: bit_set[Direction]
 
 			c := cell.c
-			if (c == '|' || c == 'L' || c == 'J') do b += {.UP}
-			if (c == '|' || c == 'F' || c == '7') do b += {.DOWN}
-			if (c == '-' || c == '7' || c == 'J') do b += {.LEFT}
-			if (c == '-' || c == 'F' || c == 'L') do b += {.RIGHT}
+			if c == '|' || c == 'L' || c == 'J' do b += {.UP}
+			if c == '|' || c == 'F' || c == '7' do b += {.DOWN}
+			if c == '-' || c == '7' || c == 'J' do b += {.LEFT}
+			if c == '-' || c == 'F' || c == 'L' do b += {.RIGHT}
 			grid[y][x].valid_directions = b
 		}
 	}
@@ -184,14 +183,14 @@ solve :: proc(grid: Grid) {
 	changed := true
 	for changed {
 		changed = false
-		print_grid(grid)
+		// print_grid(grid)
 
 		for r, y in grid {
 			for cell, x in r {
 				if cell.c != '.' do continue
 
 				// This checks for connections
-				d: bit_set[Directions]
+				d: bit_set[Direction]
 				if check(grid, x, y - 1, .DOWN) do d += {.UP}
 				if check(grid, x, y + 1, .UP) do d += {.DOWN}
 				if check(grid, x - 1, y, .RIGHT) do d += {.LEFT}
@@ -203,20 +202,20 @@ solve :: proc(grid: Grid) {
 					up, down, left, right := .UP in d, .DOWN in d, .LEFT in d, .RIGHT in d
 					grid[y][x].valid_directions = d
 
-					if (up && down) do grid[y][x].c = '|'
-					else if (left && right) do grid[y][x].c = '-'
-					else if (up && left) do grid[y][x].c = 'J'
-					else if (up && right) do grid[y][x].c = 'L'
-					else if (down && left) do grid[y][x].c = '7'
-					else if (down && right) do grid[y][x].c = 'F'
+					if up && down do grid[y][x].c = '|'
+					else if left && right do grid[y][x].c = '-'
+					else if up && left do grid[y][x].c = 'J'
+					else if up && right do grid[y][x].c = 'L'
+					else if down && left do grid[y][x].c = '7'
+					else if down && right do grid[y][x].c = 'F'
 				}
 
 				// This checks for lack of directions
-				bd: bit_set[Directions]
-				if check_blocked(grid, x, y, x, y - 1, .DOWN) do bd += {.UP}
-				if check_blocked(grid, x, y, x, y + 1, .UP) do bd += {.DOWN}
-				if check_blocked(grid, x, y, x - 1, y, .RIGHT) do bd += {.LEFT}
-				if check_blocked(grid, x, y, x + 1, y, .LEFT) do bd += {.RIGHT}
+				bd: bit_set[Direction]
+				if check_blocked(grid, x, y, x, y - 1, .DOWN, p2) do bd += {.UP}
+				if check_blocked(grid, x, y, x, y + 1, .UP, p2) do bd += {.DOWN}
+				if check_blocked(grid, x, y, x - 1, y, .RIGHT, p2) do bd += {.LEFT}
+				if check_blocked(grid, x, y, x + 1, y, .LEFT, p2) do bd += {.RIGHT}
 
 				if card(bd) == 2 {
 					changed = true
@@ -224,12 +223,12 @@ solve :: proc(grid: Grid) {
 					up, down, left, right := .UP in bd, .DOWN in bd, .LEFT in bd, .RIGHT in bd
 					grid[y][x].valid_directions = ~bd
 
-					if (up && down) do grid[y][x].c = '-'
-					else if (left && right) do grid[y][x].c = '|'
-					else if (up && left) do grid[y][x].c = 'F'
-					else if (up && right) do grid[y][x].c = '7'
-					else if (down && left) do grid[y][x].c = 'L'
-					else if (down && right) do grid[y][x].c = 'J'
+					if up && down do grid[y][x].c = '-'
+					else if left && right do grid[y][x].c = '|'
+					else if up && left do grid[y][x].c = 'F'
+					else if up && right do grid[y][x].c = '7'
+					else if down && left do grid[y][x].c = 'L'
+					else if down && right do grid[y][x].c = 'J'
 				}
 			}
 		}
@@ -246,7 +245,7 @@ p1 :: proc(filepath: string) {
 
 p2 :: proc(filepath: string) {
 	grid := parse(filepath)
-	solve(grid)
+	solve(grid, true)
 	print_grid(grid)
 
 	fmt.println(microseconds(grid))
