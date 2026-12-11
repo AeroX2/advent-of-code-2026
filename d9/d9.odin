@@ -100,81 +100,69 @@ check :: proc(grid: Grid, x, y: int, d: Directions, count_dot: bool = false) -> 
 	return d in grid[y][x].valid_directions
 }
 
+OPP := [Directions]Directions {
+	.UP    = .DOWN,
+	.DOWN  = .UP,
+	.LEFT  = .RIGHT,
+	.RIGHT = .LEFT,
+}
+
+follow_loop :: proc(grid: Grid, start: Cell, start_direction: Directions) -> (Cell, bool) {
+	current_cell := start
+	previous_direction := start_direction
+	for true {
+		current_direction := current_cell.valid_directions
+		current_direction -= {OPP[previous_direction]}
+
+		x, y := current_cell.x, current_cell.y
+		if card(current_direction) == 1 {
+			switch {
+			case .UP in current_direction:
+				current_cell = grid[y - 1][x]
+				previous_direction = .UP
+			case .DOWN in current_direction:
+				current_cell = grid[y + 1][x]
+				previous_direction = .DOWN
+			case .LEFT in current_direction:
+				current_cell = grid[y][x - 1]
+				previous_direction = .LEFT
+			case .RIGHT in current_direction:
+				current_cell = grid[y][x + 1]
+				previous_direction = .RIGHT
+			}
+		} else {
+			return current_cell, false
+		}
+
+		if current_cell == start do return current_cell, true
+	}
+	return {}, false
+}
+
 check_same_loop :: proc(grid: Grid, px, py: int, x, y: int, d: Directions) -> bool {
 	if x < 0 || x >= len(grid[0]) do return false
 	if y < 0 || y >= len(grid) do return false
 
-	if d in grid[y][x].valid_directions {
-		fmt.println(d, x, y)
-
-		c := grid[y][x]
-
-		cd: Directions
-		switch d {
-		case .UP:
-			cd = .DOWN
-		case .DOWN:
-			cd = .UP
-		case .LEFT:
-			cd = .RIGHT
-		case .RIGHT:
-			cd = .LEFT
-		}
-		pd: Directions
-		for true {
-			fmt.println(c)
-
-			if c.x == px && c.y == py do return true
-			if c.c == '.' do return false
-			if card(c.valid_directions) == 0 do return false
-			if card(c.valid_directions) != 2 do panic("wat")
-			cd := c.valid_directions
-			cd -= {pd}
-			fmt.println(c.valid_directions)
-			fmt.println(pd)
-			fmt.println(cd)
-
-			switch cd {
-			case {.UP}:
-				fmt.println("going up")
-				c = grid[y - 1][x]
-				pd = .DOWN
-			case {.DOWN}:
-				fmt.println("going down")
-				c = grid[y + 1][x]
-				pd = .UP
-			case {.LEFT}:
-				fmt.println("going left")
-				c = grid[y][x - 1]
-				pd = .RIGHT
-			case {.RIGHT}:
-				fmt.println("going right")
-				c = grid[y][x + 1]
-				pd = .LEFT
-			}
-		}
-	}
-	return false
+	c, _ := follow_loop(grid, grid[y][x], d)
+	return c.x == px && c.y == py
 }
 
-check_blocked :: proc(grid: Grid, x, y: int, d: Directions) -> bool {
+check_blocked :: proc(grid: Grid, px, py: int, x, y: int, d: Directions) -> bool {
 	if x < 0 || x >= len(grid[0]) do return true
 	if y < 0 || y >= len(grid) do return true
 
 	if grid[y][x].c == '#' do return true
+
+	dl: bit_set[Directions]
+	if .UP != d && check_same_loop(grid, px, py, x, y - 1, .UP) do dl += {.UP}
+	if .DOWN != d && check_same_loop(grid, px, py, x, y + 1, .DOWN) do dl += {.DOWN}
+	if .LEFT != d && check_same_loop(grid, px, py, x - 1, y, .LEFT) do dl += {.LEFT}
+	if .RIGHT != d && check_same_loop(grid, px, py, x + 1, y, .RIGHT) do dl += {.RIGHT}
+	if card(dl) > 0 do return true
+
 	if grid[y][x].c == '.' do return false
 
-	if d in ~grid[y][x].valid_directions {
-
-		dl: bit_set[Directions]
-		if check_same_loop(grid, x, y, x, y - 1, .DOWN) do dl += {.UP}
-		if check_same_loop(grid, x, y, x, y + 1, .UP) do dl += {.DOWN}
-		if check_same_loop(grid, x, y, x - 1, y, .RIGHT) do dl += {.LEFT}
-		if check_same_loop(grid, x, y, x + 1, y, .LEFT) do dl += {.RIGHT}
-
-		return card(dl) == 0
-	}
-	return false
+	return d in ~grid[y][x].valid_directions
 }
 
 solve :: proc(grid: Grid) {
@@ -213,7 +201,6 @@ solve :: proc(grid: Grid) {
 					changed = true
 
 					up, down, left, right := .UP in d, .DOWN in d, .LEFT in d, .RIGHT in d
-					// fmt.println("Unblocked", up, down, left, right)
 					grid[y][x].valid_directions = d
 
 					if (up && down) do grid[y][x].c = '|'
@@ -226,16 +213,15 @@ solve :: proc(grid: Grid) {
 
 				// This checks for lack of directions
 				bd: bit_set[Directions]
-				if check_blocked(grid, x, y - 1, .DOWN) do bd += {.UP}
-				if check_blocked(grid, x, y + 1, .UP) do bd += {.DOWN}
-				if check_blocked(grid, x - 1, y, .RIGHT) do bd += {.LEFT}
-				if check_blocked(grid, x + 1, y, .LEFT) do bd += {.RIGHT}
+				if check_blocked(grid, x, y, x, y - 1, .DOWN) do bd += {.UP}
+				if check_blocked(grid, x, y, x, y + 1, .UP) do bd += {.DOWN}
+				if check_blocked(grid, x, y, x - 1, y, .RIGHT) do bd += {.LEFT}
+				if check_blocked(grid, x, y, x + 1, y, .LEFT) do bd += {.RIGHT}
 
 				if card(bd) == 2 {
 					changed = true
 
 					up, down, left, right := .UP in bd, .DOWN in bd, .LEFT in bd, .RIGHT in bd
-					// fmt.println("Blocked", up, down, left, right)
 					grid[y][x].valid_directions = ~bd
 
 					if (up && down) do grid[y][x].c = '-'
