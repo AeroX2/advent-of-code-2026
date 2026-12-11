@@ -4,6 +4,7 @@ import "../shared"
 import pq "core:container/priority_queue"
 import "core:flags"
 import "core:fmt"
+import "core:hash"
 import "core:os"
 import "core:slice"
 import "core:strconv"
@@ -80,6 +81,10 @@ Open_Node_Custom :: struct {
 	f_score: int,
 }
 
+hash_cells :: proc(c: []Cell) -> u64 {
+	return hash.fnv64a(slice.to_bytes(c))
+}
+
 dist_cells :: proc(a, b: []Cell) -> int {
 	s := 0
 	for c, i in a {
@@ -111,23 +116,19 @@ path_find_grid_custom :: proc(
 	)
 	defer pq.destroy(&q)
 
-	came_from: map[string][]Cell
+	came_from: map[u64][]Cell
 	defer delete(came_from)
 
-	g_score: map[string]int
+	g_score: map[u64]int
 	defer delete(g_score)
 
-	g_score[fmt.aprint(starts)] = 0
+	g_score[hash_cells(starts)] = 0
 	pq.push(&q, Open_Node_Custom{starts, dist_cells(starts, ends)})
 
-	reconstruct_path := proc(
-		came_from: map[string][]Cell,
-		starts: []Cell,
-		ends: []Cell,
-	) -> [][]Cell {
+	reconstruct_path := proc(came_from: map[u64][]Cell, starts: []Cell, ends: []Cell) -> [][]Cell {
 		path: [dynamic][]Cell
 
-		for n := ends; !compare_cells(n, starts); n = came_from[fmt.aprint(n)] {
+		for n := ends; !compare_cells(n, starts); n = came_from[hash_cells(n)] {
 			append(&path, n)
 		}
 		append(&path, starts)
@@ -142,10 +143,10 @@ path_find_grid_custom :: proc(
 
 		if compare_cells(cells, ends) do return reconstruct_path(came_from, starts, cells)
 
-		cells_key := fmt.aprint(cells)
+		cells_key := hash_cells(cells)
 
 		// A cheaper route to this cell was queued after this entry.
-		if node.f_score > g_score[fmt.aprint(cells)] + dist_cells(cells, ends) do continue
+		if node.f_score > g_score[cells_key] + dist_cells(cells, ends) do continue
 
 		for step in STEPS {
 			new_cells := slice.clone(cells)
@@ -162,7 +163,7 @@ path_find_grid_custom :: proc(
 			}
 			if nothing_moved do continue
 
-			new_cells_key := fmt.aprint(new_cells)
+			new_cells_key := hash_cells(new_cells)
 
 			new_score := g_score[cells_key] + 1
 			old_score, seen := g_score[new_cells_key]
