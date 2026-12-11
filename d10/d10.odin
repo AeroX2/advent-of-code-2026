@@ -85,10 +85,10 @@ hash_cells :: proc(c: []Cell) -> u64 {
 	return hash.fnv64a(slice.to_bytes(c))
 }
 
-dist_cells :: proc(a, b: []Cell) -> int {
+dist_cells :: proc(a: []Cell, d_map: map[[2]int]int) -> int {
 	s := 0
 	for c, i in a {
-		s = max(s, shared.dist_cell(c, b[i]))
+		s = max(s, d_map[{c.x, c.y}])
 	}
 	return s
 }
@@ -104,7 +104,7 @@ path_find_grid_custom :: proc(
 	grid: Grid,
 	starts: []Cell,
 	ends: []Cell,
-	wall_c: []rune = {'#'},
+	d_map: map[[2]int]int,
 ) -> [][]Cell {
 	STEPS :: [4][2]int{{0, -1}, {0, 1}, {-1, 0}, {1, 0}}
 
@@ -123,7 +123,7 @@ path_find_grid_custom :: proc(
 	defer delete(g_score)
 
 	g_score[hash_cells(starts)] = 0
-	pq.push(&q, Open_Node_Custom{starts, dist_cells(starts, ends)})
+	pq.push(&q, Open_Node_Custom{starts, dist_cells(starts, d_map)})
 
 	reconstruct_path := proc(came_from: map[u64][]Cell, starts: []Cell, ends: []Cell) -> [][]Cell {
 		path: [dynamic][]Cell
@@ -146,7 +146,7 @@ path_find_grid_custom :: proc(
 		cells_key := hash_cells(cells)
 
 		// A cheaper route to this cell was queued after this entry.
-		if node.f_score > g_score[cells_key] + dist_cells(cells, ends) do continue
+		if node.f_score > g_score[cells_key] + dist_cells(cells, d_map) do continue
 
 		for step in STEPS {
 			new_cells := slice.clone(cells)
@@ -171,7 +171,8 @@ path_find_grid_custom :: proc(
 
 			came_from[new_cells_key] = cells
 			g_score[new_cells_key] = new_score
-			pq.push(&q, Open_Node_Custom{new_cells, new_score + dist_cells(new_cells, ends)})
+
+			pq.push(&q, Open_Node_Custom{new_cells, new_score + dist_cells(new_cells, d_map)})
 		}
 	}
 
@@ -181,13 +182,30 @@ path_find_grid_custom :: proc(
 p2 :: proc(filepath: string) {
 	grids := parse(filepath)
 
+	d_maps: [dynamic]map[[2]int]int
+	for grid, i in grids {
+		shelters := shared.find_all_grid(grid, 'S')
+
+		append(&d_maps, make(map[[2]int]int))
+		for r, y in grid {
+			for c, x in r {
+				if c.c == '#' do continue
+
+				for shelter in shelters {
+					p := shared.path_find_grid(grid, c, shelter)
+					if len(p) > 0 do d_maps[i][{x, y}] = len(p) - 1
+				}
+			}
+		}
+	}
+
 	t_i := 1
-	for grid in grids {
+	for grid, i in grids {
 		robots := shared.find_all_grid(grid, '@')
 		shelters := shared.find_all_grid(grid, 'S')
 
 		//fmt.println("Z", path_find_grid_custom(grid, robots, shelters))
-		p := path_find_grid_custom(grid, robots, shelters)
+		p := path_find_grid_custom(grid, robots, shelters, d_maps[i])
 		pc := p[0]
 		for pos in p[1:] {
 			for robot, i in pos {
